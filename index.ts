@@ -997,21 +997,40 @@ async function authenticateAndSaveCredentials() {
 
 async function loadCredentialsAndRunServer() {
     let auth: OAuth2Client | undefined;
-    
+
+    // Load client credentials for token refresh capability
+    const gcpKeysPath = path.join(
+        path.dirname(fileURLToPath(import.meta.url)),
+        "gcp-oauth.keys.json"
+    );
+
+    let clientId: string | undefined;
+    let clientSecret: string | undefined;
+
+    if (fs.existsSync(gcpKeysPath)) {
+        const keys = JSON.parse(fs.readFileSync(gcpKeysPath, "utf-8"));
+        const keyData = keys.installed || keys.web;
+        if (keyData) {
+            clientId = keyData.client_id;
+            clientSecret = keyData.client_secret;
+        }
+    }
+
     if (!fs.existsSync(credentialsPath)) {
         console.log("Credentials not found. Starting authentication flow...");
         auth = await authenticateAndSaveCredentials();
     } else {
         try {
             const credentials = JSON.parse(fs.readFileSync(credentialsPath, "utf-8"));
-            auth = new google.auth.OAuth2();
+            // Create OAuth2Client WITH client credentials so it can auto-refresh
+            auth = new google.auth.OAuth2(clientId, clientSecret);
             auth.setCredentials(credentials);
         } catch (error) {
             console.error("Error loading credentials, initiating new authentication flow...");
             auth = await authenticateAndSaveCredentials();
         }
     }
-    
+
     google.options({ auth });
 
     console.error("Starting server...");
